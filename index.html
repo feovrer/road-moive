@@ -7,6 +7,8 @@
 <script>
 /* ===== 설정 ===== */
 const TEACHER_PASSWORD = '1234';
+// 구글 Apps Script 웹 앱 주소(…/exec)를 따옴표 안에 붙여넣으면 '선생님께 제출'이 켜져요.
+const SUBMIT_URL = 'https://script.google.com/macros/s/AKfycbzueiGjdQGwT4IcbvxnWHBCE0JgUz3G9FEyjjafU_dF3a14DF0g5C9ep-oTo6G8vXq4/exec';
 /* ================ */
 </script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
@@ -185,7 +187,7 @@ function route(){
 function renderRegister(m){
   $('#view').innerHTML='<div class="wrap hero"><h1>탐사선 출발 준비</h1><p class="note">'+(m?'MISSION '+m.no+' QR을 찾았어요! 먼저 ':'')+'우리 팀 탐사선을 등록해 주세요. 이 휴대폰 하나로 모든 미션을 기록하고, 마지막에 이 폰에서 로드무비가 만들어져요.</p>'+
   '<form class="reg panel" id="rg"><div><label for="tn">탐사선(팀) 이름</label><input id="tn" required maxlength="24" placeholder="예: 별빛 탐사대"></div><div><label for="tc">대원(팀원) 이름</label><input id="tc" maxlength="80" placeholder="예: 김하늘, 이도윤, 박서연"></div><button type="submit">탐사 시작!</button></form>'+
-  '<p class="note">QR은 꼭 <b>같은 휴대폰</b>으로 찍어 주세요. 기록은 서버가 아니라 이 휴대폰에 저장돼요.</p></div>';
+  inAppBox(true)+'<p class="note">QR은 꼭 <b>같은 휴대폰</b>으로 찍어 주세요. 기록은 서버가 아니라 이 휴대폰에 저장돼요.</p></div>';
   $('#rg').onsubmit=async ev=>{ev.preventDefault();S.team={name:$('#tn').value.trim(),crew:$('#tc').value.trim(),at:Date.now()};await save();route()};
 }
 
@@ -201,7 +203,7 @@ function renderMap(){
     '<text x="'+p.x+'" y="'+(p.y+50)+'" text-anchor="middle" font-size="14" fill="'+(ok?'#fff':'#B6BEE3')+'">'+m.job+(part&&!ok?' · 진행 중':'')+'</text></a>'}).join('');
   $('#view').innerHTML='<div class="wrap hero"><div class="note">탐사선</div><h1>'+esc(S.team.name)+'</h1><div class="note">'+esc(S.team.crew)+'</div>'+
   '<div class="lvl"><span class="badge">LV.'+(n+1)+' '+LV[n]+'</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow="'+n+'"><i style="width:'+(n*25)+'%"></i></div><b>'+n+'/4</b></div>'+
-  '<p class="note">교내에 숨은 QR을 찾아 미션 정류장을 하나씩 밝혀 보세요. 순서는 자유! 4곳을 모두 밝히면 엔딩 영화가 열려요.</p>'+
+  inAppBox(false)+'<p class="note">교내에 숨은 QR을 찾아 미션 정류장을 하나씩 밝혀 보세요. 순서는 자유! 4곳을 모두 밝히면 엔딩 영화가 열려요.</p>'+
   '<div class="map"><svg viewBox="0 0 360 556" role="img" aria-label="로드무비 탐사 지도"><defs><linearGradient id="rd" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2F3A7A"/><stop offset="1" stop-color="#FFC53D"/></linearGradient></defs>'+
   '<g fill="#fff" opacity=".5"><circle cx="30" cy="40" r="1.5"/><circle cx="330" cy="90" r="2"/><circle cx="60" cy="180" r="1.2"/><circle cx="320" cy="260" r="1.5"/><circle cx="40" cy="380" r="2"/><circle cx="330" cy="470" r="1.2"/></g>'+
   '<path d="'+d+'" fill="none" stroke="#11173D" stroke-width="30" stroke-linecap="round"/><path d="'+d+'" fill="none" stroke="url(#rd)" stroke-width="4" stroke-dasharray="10 10" stroke-linecap="round"/>'+
@@ -282,7 +284,7 @@ async function makeMovie(canvas,onProg){
   const stream=canvas.captureStream(30);
   const AC=window.AudioContext||window.webkitAudioContext;const ac=AC?new AC():null;let dest=null;
   if(ac){try{await ac.resume()}catch(e){}dest=ac.createMediaStreamDestination();const tr=dest.stream.getAudioTracks()[0];if(tr)stream.addTrack(tr)}
-  const mime=pickMime();const rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:2500000}:undefined);
+  const mime=pickMime();const rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:1500000}:undefined);
   const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   const stopped=new Promise(r=>rec.onstop=r);rec.start(1000);
   const frame=()=>new Promise(r=>requestAnimationFrame(r));
@@ -305,12 +307,24 @@ async function renderEnding(){
   if(n<4){$('#view').innerHTML='<div class="wrap hero"><h1>엔딩은 아직 잠겨 있어요</h1><p class="note">미션 4개를 모두 깨면(활동 기록 + 느낀 점 + 영상) 엔딩 영화가 열려요. 지금 '+n+'/4</p><a class="btn" href="#">지도로</a></div>';return}
   const mv=S.movie;const mu=mv?await blobURL(mv.id):'';
   $('#view').innerHTML='<div class="wrap prod"><div class="note">ENDING</div><h1 style="font-size:clamp(32px,8vw,48px)">'+esc(S.team.name)+'의 진로 로드무비</h1>'+
-  (mv&&mu?'<video src="'+mu+'" controls playsinline></video><div class="row"><a class="btn" id="dl" href="'+mu+'" download="'+esc(fileName())+'">영화 파일 저장</a><button type="button" class="ghost" id="sh">선생님께 보내기(공유)</button><button type="button" class="ghost" id="re">다시 만들기</button></div><p class="note">2교시 상영회를 위해 영화 파일을 선생님께 보내 주세요(카카오톡·AirDrop·구글 드라이브 등).</p>':
+  (mv&&mu?'<video src="'+mu+'" controls playsinline></video><div class="row">'+(SUBMIT_URL?'<button type="button" id="sub">'+(S.submitted?'다시 제출':'선생님께 제출')+'</button>':'')+'<a class="btn'+(SUBMIT_URL?' ghost':'')+'" id="dl" href="'+mu+'" download="'+esc(fileName())+'">영화 파일 저장</a>'+(SUBMIT_URL?'':'<button type="button" class="ghost" id="sh">선생님께 보내기(공유)</button>')+'<button type="button" class="ghost" id="re">다시 만들기</button></div><p class="saved" id="subm" role="status" style="font-size:16px">'+(S.submitted?'제출 완료 ('+new Date(S.submitted.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+'). 고쳐서 다시 내려면 다시 제출을 눌러요.':'')+'</p><p class="saved" id="shm" role="status"></p><p class="note">2교시 상영회를 위해 영화 파일을 선생님께 보내 주세요(카카오톡·AirDrop·구글 드라이브 등). <a href="#" id="hlp" style="color:var(--acc)">보내기가 안 될 때</a></p><div id="help"></div>':
   '<p>미션 4개 기록이 한 편의 영화로 자동으로 합쳐져요. 영상 길이만큼 시간이 걸리니, 만드는 동안 <b>화면을 끄거나 다른 앱으로 가지 마세요.</b></p><canvas id="cv" aria-label="영화 제작 화면"></canvas><div class="bar"><i id="pb"></i></div><div class="row"><button type="button" id="go">로드무비 촬영 시작!</button><span class="saved" id="pm" role="status"></span></div>')+
   '<button type="button" class="ghost" id="pv">만들지 않고 이어서 보기</button></div>';
   $('#pv').onclick=()=>playLocal();
   if(mv&&mu){
-    $('#sh').onclick=async()=>{try{const b=await idb.get('blobs',mv.id);const f=new File([b],fileName(),{type:b.type});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:S.team.name+' 진로 로드무비'});else alertBox('이 기기는 바로 공유가 안 돼요. "영화 파일 저장" 후 보내 주세요.')}catch(e){}};
+    let mf=null;try{const b=await idb.get('blobs',mv.id);if(b)mf=new File([b],fileName(),{type:b.type||'video/mp4'})}catch(e){}
+    $('#hlp').onclick=e=>{e.preventDefault();sendHelp('')};
+    if(inApp&&!SUBMIT_URL)sendHelp('inapp');
+    if($('#sub'))$('#sub').onclick=()=>submitMovie(mf);
+    if($('#sh'))$('#sh').onclick=()=>{
+      const st=$('#shm');
+      if(!mf){st.textContent='영화 파일을 찾지 못했어요. "다시 만들기"를 눌러 주세요.';return}
+      const data={files:[mf]};let ok=false;
+      try{ok=!!(navigator.share&&navigator.canShare&&navigator.canShare(data))}catch(e){ok=false}
+      if(!ok){st.textContent='이 화면에서는 바로 보내기가 안 돼요. 아래 방법으로 보내 주세요.';sendHelp('noshare');return}
+      st.textContent='보내기 창을 여는 중…';
+      navigator.share(data).then(()=>{st.textContent='보내기 창을 열었어요. 선생님께 잘 갔는지 확인해 주세요!'}).catch(e=>{if(e&&e.name==='AbortError'){st.textContent='보내기를 취소했어요. 다시 눌러도 돼요.';return}st.textContent='보내기가 막혔어요('+((e&&e.name)||'오류')+'). 아래 방법으로 보내 주세요.';sendHelp(e&&e.name||'err')});
+    };
     $('#re').onclick=async()=>{idb.del('blobs',mv.id).catch(()=>{});URL.revokeObjectURL(urls[mv.id]);delete urls[mv.id];S.movie=null;await save();renderEnding()};
     return;
   }
@@ -323,11 +337,84 @@ async function renderEnding(){
     catch(e){making=false;$('#go').disabled=false;$('#pm').textContent='영화를 만들지 못했어요. 화면을 켠 채로 다시 시도해 주세요.'}
   };
 }
+const UA=navigator.userAgent||'';
+const inApp=/KAKAOTALK|NAVER\(inapp|NAVER|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|whale\/.*inapp/i.test(UA);
+const isIOS=/iPhone|iPad|iPod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isKakao=/KAKAOTALK/i.test(UA);
+function inAppBox(before){
+  if(!inApp)return '';
+  const ext=isKakao&&!isIOS?'<a class="btn" style="margin-top:8px" href="kakaotalk://web/openExternal?url='+encodeURIComponent(location.href)+'">크롬으로 열기</a>':'';
+  return '<div class="panel" style="border-color:#FFC53D"><b>카카오톡·네이버 같은 앱 안에서 열렸어요</b><p class="note" style="margin:6px 0">'+(before?'이대로 하면 마지막에 영화 보내기가 안 될 수 있어요. 시작하기 전에 <b>크롬(삼성 인터넷)이나 사파리</b>로 열어 주세요.':'영화 보내기가 안 될 수 있어요. 기록은 이 화면 안에 저장돼 있으니 브라우저를 바꾸지 말고, 끝나면 아래 "보내기가 안 될 때" 방법을 따라 주세요.')+'</p>'+(before?(isIOS?'<p class="note" style="margin:0">아이폰: 화면 오른쪽 아래(또는 위) <b>···</b> 메뉴 → <b>Safari로 열기</b>(다른 브라우저로 열기)</p>':'<p class="note" style="margin:0">안드로이드: 오른쪽 위 <b>⋮</b> 메뉴 → <b>다른 브라우저로 열기</b></p>')+ext:'')+'</div>';
+}
+function submitMovie(mf){
+  const st=$('#subm'),bt=$('#sub');
+  if(!mf){st.textContent='영화 파일을 찾지 못했어요. "다시 만들기"를 눌러 주세요.';return}
+  const mb=mf.size/1048576;
+  if(mb>30){st.textContent='영화가 너무 커요('+mb.toFixed(0)+'MB). "다시 만들기"를 누르면 더 작게 만들어져요.';return}
+  bt.disabled=true;st.textContent='영화를 준비하는 중…';
+  const fr=new FileReader();
+  fr.onerror=()=>{bt.disabled=false;st.textContent='영화를 읽지 못했어요. 다시 눌러 주세요.'};
+  fr.onload=()=>{
+    const b64=String(fr.result).split(',')[1]||'';
+    const body=JSON.stringify({team:S.team.name,crew:S.team.crew,fileName:fileName(),mime:mf.type||'video/mp4',video:b64,
+      records:M.map(m=>{const e=S.e[m.id]||{};return {no:m.no,job:m.job,did:e.did||'',learned:e.learned||'',clips:(e.clips||[]).length}})});
+    st.textContent='제출하는 중… ('+mb.toFixed(1)+'MB · 1~2분 걸릴 수 있어요. 화면을 끄지 마세요)';
+    const ctl=window.AbortController?new AbortController():null;const to=setTimeout(()=>{try{ctl&&ctl.abort()}catch(e){}},360000);
+    fetch(SUBMIT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body,redirect:'follow',signal:ctl?ctl.signal:undefined})
+      .then(r=>r.text()).then(t=>{clearTimeout(to);let r=null;try{r=JSON.parse(t)}catch(e){}
+        if(r&&r.ok){S.submitted={at:Date.now(),id:r.fileId};save();st.textContent='제출 완료! 선생님 화면에 올라갔어요.';bt.textContent='다시 제출';bt.disabled=false;
+          const t2=$('#toast');t2.innerHTML='<div class="stamp"><div class="ring">SUBMIT</div><h2>제출 완료!</h2><p>2교시 상영회에서 만나요.</p><button type="button" id="tok">확인</button></div>';t2.classList.add('on');$('#tok').onclick=()=>t2.classList.remove('on')}
+        else{bt.disabled=false;st.textContent='제출하지 못했어요: '+((r&&r.error)||'서버 응답 오류')+'. 잠시 후 다시 눌러 주세요.'}})
+      .catch(e=>{clearTimeout(to);bt.disabled=false;st.textContent=(e&&e.name==='AbortError')?'시간이 너무 오래 걸려요. 와이파이를 확인하고 다시 눌러 주세요.':'인터넷 연결 문제로 제출하지 못했어요. 와이파이를 확인하고 다시 눌러 주세요.'});
+  };
+  fr.readAsDataURL(mf);
+}
+function sendHelp(why){
+  const h=$('#help');if(!h)return;
+  const steps=isIOS?['위의 <b>영화 파일 저장</b>을 눌러요. (다운로드 알림이 뜨면 "다운로드")','카카오톡에서 선생님 채팅방을 열고 <b>+</b> → <b>파일</b> → <b>다운로드</b> 폴더에서 영화를 골라 보내요.','또는 <b>파일</b> 앱 → 다운로드 → 영화를 길게 눌러 <b>공유</b>해도 돼요.']
+   :['위의 <b>영화 파일 저장</b>을 눌러요.','카카오톡에서 선생님 채팅방을 열고 <b>+</b> → <b>파일</b> → <b>Download(다운로드)</b> 폴더에서 영화를 골라 보내요.','또는 <b>내 파일</b> 앱 → 다운로드 → 영화를 길게 눌러 <b>공유</b>해도 돼요.'];
+  h.innerHTML='<div class="panel" style="border-color:#FFC53D"><b>보내기가 안 될 때</b>'+(why?'<p class="note" style="margin:4px 0">이 화면에서는 바로 보내기가 막혀 있어요'+(inApp?' (카카오톡·네이버 앱 안에서 열린 화면이라서 그래요)':'')+'.</p>':'')+'<ol style="margin:8px 0;padding-left:20px">'+steps.map(x=>'<li style="margin:4px 0">'+x+'</li>').join('')+'</ol><p class="note" style="margin:0">파일 저장도 안 되면 걱정 마세요. 상영회 때 <b>이 휴대폰에서 영화를 바로 틀어</b> 선생님께 보여 주면 돼요.</p></div>';
+  h.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
 const fileName=()=>(S.team?S.team.name:'팀').replace(/[^\w가-힣 -]/g,'').trim()+'_진로로드무비.'+((S.movie&&/mp4/.test(S.movie.type))?'mp4':'webm');
 function celebrateMovie(){const t=$('#toast');t.innerHTML='<div class="stamp"><div class="ring">THE END</div><h2>로드무비 완성!</h2><p>+100 XP · <b>로드무비 감독</b> 칭호 획득</p><button type="button" id="tok">영화 보기</button></div>';t.classList.add('on');$('#tok').onclick=()=>t.classList.remove('on')}
 
 /* ---------- 교사용 ---------- */
 let shows=[];
+let subs=[],subTimer=null,subBusy=false;
+const okId=id=>/^[\w-]{10,}$/.test(String(id||''));
+function loadSubs(){
+  if(!SUBMIT_URL||subBusy)return;const st=$('#subst');if(!st)return;subBusy=true;
+  fetch(SUBMIT_URL+'?action=list&key='+encodeURIComponent(TEACHER_PASSWORD)).then(r=>r.json()).then(r=>{
+    if(!r.ok)throw new Error(r.error||'오류');
+    const latest={};(r.rows||[]).forEach(x=>{const k=x.team+'|'+x.crew;if(!latest[k]||latest[k].at<=x.at)latest[k]=Object.assign({count:(latest[k]?latest[k].count:0)+1},x);else latest[k].count++});
+    subs=Object.values(latest).sort((a,b)=>b.at-a.at);drawSubs();
+    st.textContent='제출 '+subs.length+'팀 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' 기준 (30초마다 자동 새로고침)';
+  }).catch(e=>{st.textContent='제출 목록을 불러오지 못했어요: '+(e&&e.message||e)+' · SUBMIT_URL과 비밀번호(Code.gs의 KEY)를 확인해 주세요.'}).finally(()=>{subBusy=false});
+  clearTimeout(subTimer);subTimer=setTimeout(()=>{if(location.hash==='#teacher'&&!document.querySelector('#subs iframe'))loadSubs()},30000);
+}
+function drawSubs(){
+  const box=$('#subs');if(!box)return;
+  if(!subs.length){box.innerHTML='<p class="note">아직 제출한 팀이 없어요.</p>';return}
+  box.innerHTML=subs.map((x,i)=>{const rec=Array.isArray(x.records)?x.records:[];
+    return '<div class="tm" style="--c:#FFC53D"><div class="row" style="justify-content:space-between"><b style="font-size:20px">'+esc(x.team)+'</b><span class="note">'+esc(new Date(x.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}))+' 제출'+(x.count>1?' · '+x.count+'번째':'')+' · '+esc(x.mb)+'MB</span></div><p class="note" style="margin:2px 0">'+esc(x.crew)+'</p>'+
+    rec.map(m=>'<p><b>'+esc(m.no)+' '+esc(m.job)+'</b> · 영상 '+esc(m.clips)+'개<br>활동: '+esc(m.did||'—')+'<br>느낀 점: '+esc(m.learned||'—')+'</p>').join('')+
+    (okId(x.id)?'<div class="row" style="margin-top:8px"><button type="button" data-pv="'+i+'">여기서 보기</button><button type="button" class="ghost" data-add="'+i+'">상영 목록에 추가</button><a class="btn ghost" target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+x.id+'/view">드라이브에서 열기</a></div><div data-box="'+i+'"></div>':'<p class="note">영화 파일 없음</p>')+'</div>'}).join('');
+  box.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{const i=+b.dataset.pv,el=box.querySelector('[data-box="'+i+'"]');if(el.innerHTML){el.innerHTML='';b.textContent='여기서 보기';return}
+    el.innerHTML='<iframe src="https://drive.google.com/file/d/'+subs[i].id+'/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px;margin-top:10px;background:#000"></iframe><p class="note">방금 제출한 영상은 구글 드라이브가 처리하는 데 몇 분 걸릴 수 있어요.</p>';b.textContent='닫기'});
+  box.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addSub(+b.dataset.add,b));
+}
+function addSub(i,b){
+  const x=subs[i];if(!x||!okId(x.id))return Promise.resolve();
+  if(shows.some(s=>s.fid===x.id)){if(b)b.textContent='이미 추가됨';return Promise.resolve()}
+  if(b){b.disabled=true;b.textContent='불러오는 중…'}
+  return fetch(SUBMIT_URL+'?action=file&id='+encodeURIComponent(x.id)+'&key='+encodeURIComponent(TEACHER_PASSWORD)).then(r=>r.json()).then(r=>{
+    if(!r.ok)throw new Error(r.error||'오류');
+    const bin=atob(r.data),u8=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
+    shows.push({name:x.team,url:URL.createObjectURL(new Blob([u8],{type:r.mime||'video/mp4'})),fid:x.id});drawShows();if(b){b.textContent='추가됨'}
+  }).catch(e=>{if(b){b.disabled=false;b.textContent='다시 시도'}const st=$('#subst');if(st)st.textContent=x.team+' 영화를 불러오지 못했어요. "드라이브에서 열기"로 틀어 주세요.'});
+}
+async function addAllSubs(){const b=$('#addall');b.disabled=true;b.textContent='불러오는 중…';for(let i=subs.length-1;i>=0;i--){await addSub(i,document.querySelector('[data-add="'+i+'"]'))}b.disabled=false;b.textContent='모두 상영 목록에 추가'}
 async function renderTeacher(){
   if(!auth){
     $('#view').innerHTML='<div class="wrap hero" style="max-width:420px"><h1>교사용 화면</h1><form id="pw" class="reg panel"><div><label for="pwi">비밀번호</label><input id="pwi" type="password" inputmode="numeric" autocomplete="off"></div><button type="submit">들어가기</button><span class="note" id="pwm" role="alert"></span></form></div>';
@@ -341,13 +428,14 @@ async function renderTeacher(){
     mine='<div class="panel" style="margin-top:16px"><h2 style="font-size:26px">이 기기의 팀: '+esc(S.team.name)+' ('+doneN()+'/4)</h2><p class="note">'+esc(S.team.crew)+(S.movie?' · 로드무비 완성됨':'')+'</p>'+parts.join('')+'<div class="row" style="margin-top:12px">'+(S.movie?'<button type="button" id="addmine">이 팀 영화를 상영 목록에 추가</button>':'')+'<button type="button" class="ghost" id="wipe">이 기기 기록 모두 지우기</button></div></div>';
   }
   $('#view').innerHTML='<div class="wrap hero"><div class="row" style="justify-content:space-between"><h1>교사용 화면</h1><button type="button" class="ghost" id="lo">잠그기</button></div>'+
-  '<div class="panel" style="margin-top:14px"><h2 style="font-size:26px">2교시 상영회</h2><p class="note">각 팀이 보낸 로드무비 파일(.mp4/.webm)을 한꺼번에 골라 주세요. 순서대로 이어서 상영돼요.</p>'+
+  (SUBMIT_URL?'<div class="panel" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2 style="font-size:26px">제출된 로드무비</h2><div class="row"><button type="button" class="ghost" id="addall">모두 상영 목록에 추가</button><button type="button" class="ghost" id="rf">새로고침</button></div></div><p class="note" id="subst" role="status">불러오는 중…</p><div id="subs"></div></div>':'')+'<div class="panel" style="margin-top:14px"><h2 style="font-size:26px">2교시 상영회</h2><p class="note">각 팀이 보낸 로드무비 파일(.mp4/.webm)을 한꺼번에 골라 주세요. 순서대로 이어서 상영돼요.</p>'+
   '<div class="row"><input type="file" id="mf" accept="video/*" multiple class="sr"><label for="mf" class="btn" style="margin:0">팀 영화 파일 불러오기</label><button type="button" class="ghost" id="playall">전체 상영 시작</button></div><div class="flist" id="fl"></div></div>'+
   mine+
   '<div class="panel" id="qrpanel" style="margin:16px 0 40px"><div class="row" style="justify-content:space-between"><h2 style="font-size:26px">미션 QR 카드</h2><button type="button" id="prq">QR 카드 인쇄</button></div><p class="note">지금 이 사이트 주소로 연결되는 QR이에요. 인쇄해서 교내 곳곳에 숨겨 주세요.</p><div class="qrp">'+
   M.map(m=>{const u=base+'#'+m.id;let svg='';try{const q=qrcode(0,'M');q.addData(u);q.make();svg=q.createSvgTag(6,0)}catch(e){svg='<p>QR을 만들지 못했어요(인터넷 연결 확인).</p>'}
    return '<div class="qrc" style="--c:'+m.c+'"><span class="no">MISSION '+m.no+' · 진로 탐사대</span><h3>QR 미션을 찾았다!</h3>'+svg+'<span>팀 휴대폰으로 찍으면 미션이 열려요</span><span class="u">'+esc(u)+'</span></div>'}).join('')+'</div></div></div>';
   drawShows();
+  if(SUBMIT_URL){loadSubs();$('#rf').onclick=loadSubs;$('#addall').onclick=addAllSubs}
   $('#prq').onclick=()=>{document.body.classList.add('printqr');setTimeout(()=>{try{window.print()}catch(e){}document.body.classList.remove('printqr')},50)};
   $('#lo').onclick=()=>{auth=false;try{sessionStorage.removeItem('rm-t')}catch(e){}location.hash=''};
   $('#mf').onchange=ev=>{[...ev.target.files].forEach(f=>shows.push({name:f.name.replace(/\.[^.]+$/,'').replace(/_진로로드무비$/,''),url:URL.createObjectURL(f)}));ev.target.value='';drawShows()};
